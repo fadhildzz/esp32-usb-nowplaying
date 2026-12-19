@@ -1,6 +1,7 @@
 import logging
 import threading
 import time
+from datetime import datetime
 from typing import Callable, Optional
 
 import serial
@@ -167,6 +168,7 @@ class SerialBridgeWorker:
             last_poll = 0.0
             last_state = None
             last_dim = False
+            last_minute = None
             dirty = True
             next_frame_time = 0.0
             dim_tracker = IdleDimTracker()
@@ -175,20 +177,31 @@ class SerialBridgeWorker:
                 ser.timeout = 0
                 while not self._stop_event.is_set() and not self._reconnect_event.is_set():
                     now = time.monotonic()
+                    wall_now = datetime.now()
 
                     pending = self._read_incoming(ser, pending)
 
                     if last_state is None or (now - last_poll) >= self.poll_interval:
                         state = self.backend.get_state()
                         last_poll = now
-                        dim = dim_tracker.update(normalize_status(state.status), now)
-                        if last_state is None or state != last_state or dim != last_dim:
+                        normalized = normalize_status(state.status)
+                        dim = dim_tracker.update(normalized, now)
+                        minute = wall_now.minute if normalized == "STOP" else None
+                        if (
+                            last_state is None
+                            or state != last_state
+                            or dim != last_dim
+                            or minute != last_minute
+                        ):
                             last_state = state
                             last_dim = dim
+                            last_minute = minute
                             dirty = True
 
                     if now >= next_frame_time and (dirty or self.renderer.is_scrolling):
-                        bitmap = self.renderer.render(last_state, now=now)
+                        bitmap = self.renderer.render(
+                            last_state, now=now, wall_time=wall_now
+                        )
                         ser.write(encode_frame(bitmap, dim=last_dim))
                         next_frame_time = now + FRAME_INTERVAL
                         dirty = False

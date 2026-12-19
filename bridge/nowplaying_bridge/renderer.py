@@ -1,5 +1,6 @@
 import os
 import time
+from datetime import datetime
 from typing import List, Optional, Tuple
 
 from PIL import Image, ImageDraw, ImageFont
@@ -12,10 +13,13 @@ SCREEN_HEIGHT = BITMAP_HEIGHT
 TITLE_SIZE = 13
 ARTIST_SIZE = 10
 STATUS_SIZE = 10
+CLOCK_SIZE = 26
 
 STATUS_BASELINE = 11
 TITLE_BASELINE = 32
 ARTIST_BASELINE = 46
+CLOCK_BASELINE = 40
+DATE_BASELINE = 57
 
 PROGRESS_Y0 = 53
 PROGRESS_Y1 = 60
@@ -152,6 +156,7 @@ class BitmapRenderer:
         self._status_font = _FontChain(STATUS_SIZE, paths)
         self._title_font = _FontChain(TITLE_SIZE, paths)
         self._artist_font = _FontChain(ARTIST_SIZE, paths)
+        self._clock_font = _FontChain(CLOCK_SIZE, paths)
         self._title: Optional[str] = None
         self._last_time: Optional[float] = None
         self._scroll_offset = 0.0
@@ -161,38 +166,50 @@ class BitmapRenderer:
     def is_scrolling(self) -> bool:
         return self._is_scrolling
 
-    def render(self, state: MediaState, now: Optional[float] = None) -> bytes:
+    @staticmethod
+    def _clock_shift(wall_time: datetime) -> int:
+        """Cycle a 0-2 px offset every minute to avoid OLED burn-in."""
+        return wall_time.minute % 3
+
+    def _draw_idle_clock(self, draw: ImageDraw.ImageDraw, wall_time: datetime) -> None:
+        shift = self._clock_shift(wall_time)
+
+        clock_text = wall_time.strftime("%H:%M")
+        clock_width = self._clock_font.text_width(clock_text)
+        self._clock_font.draw_text(
+            draw,
+            (SCREEN_WIDTH - clock_width) / 2 + shift,
+            CLOCK_BASELINE + shift,
+            clock_text,
+        )
+
+        date_text = wall_time.strftime("%a, %d %b")
+        date_width = self._status_font.text_width(date_text)
+        self._status_font.draw_text(
+            draw,
+            (SCREEN_WIDTH - date_width) / 2 + shift,
+            DATE_BASELINE + shift,
+            date_text,
+        )
+
+    @staticmethod
+    def _to_bitmap(image) -> bytes:
+        return image.convert("1", dither=Image.Dither.NONE).tobytes()
+
+    def render(
+        self,
+        state: MediaState,
+        now: Optional[float] = None,
+        wall_time: Optional[datetime] = None,
+    ) -> bytes:
         if now is None:
             now = time.monotonic()
+        if wall_time is None:
+            wall_time = datetime.now()
 
         status = normalize_status(state.status)
         title = _clean_text(state.title, "Untitled")
         artist = _clean_text(state.artist, "-")
-
-        title_width = self._title_font.text_width(title)
-        scrolling = title_width > SCREEN_WIDTH
-        cycle_width = title_width + SCROLL_GAP_PX
-
-        if title != self._title:
-            self._title = title
-            self._scroll_offset = 0.0
-            self._last_time = now
-            dt = 0.0
-        else:
-            prev = self._last_time if self._last_time is not None else now
-            dt = min(max(0.0, now - prev), 0.5)
-            self._last_time = now
-
-        if scrolling:
-            if dt > 0.0:
-                self._scroll_offset = (
-                    self._scroll_offset + SCROLL_SPEED_PX_PER_SEC * dt
-                ) % cycle_width
-            else:
-                self._scroll_offset %= cycle_width
-        else:
-            self._scroll_offset = 0.0
-        self._is_scrolling = scrolling
 
         image = Image.new("L", (SCREEN_WIDTH, SCREEN_HEIGHT), 0)
         draw = ImageDraw.Draw(image)
@@ -219,6 +236,39 @@ class BitmapRenderer:
             )
         draw.line((0, 14, SCREEN_WIDTH - 1, 14), fill=255)
 
+        # Idle mode: digital clock instead of track metadata.
+        if status == "STOP":
+            self._title = None
+            self._scroll_offset = 0.0
+            self._is_scrolling = False
+            self._draw_idle_clock(draw, wall_time)
+            return self._to_bitmap(image)
+
+        title_width = self._title_font.text_width(title)
+        scrolling = title_width > SCREEN_WIDTH
+        cycle_width = title_width + SCROLL_GAP_PX
+
+        if title != self._title:
+            self._title = title
+            self._scroll_offset = 0.0
+            self._last_time = now
+            dt = 0.0
+        else:
+            prev = self._last_time if self._last_time is not None else now
+            dt = min(max(0.0, now - prev), 0.5)
+            self._last_time = now
+
+        if scrolling:
+            if dt > 0.0:
+                self._scroll_offset = (
+                    self._scroll_offset + SCROLL_SPEED_PX_PER_SEC * dt
+                ) % cycle_width
+            else:
+                self._scroll_offset %= cycle_width
+        else:
+            self._scroll_offset = 0.0
+        self._is_scrolling = scrolling
+
         # Title (marquee only when wider than screen)
         if scrolling:
             x1 = -self._scroll_offset
@@ -241,5 +291,4 @@ class BitmapRenderer:
                 (2, PROGRESS_Y0 + 2, 1 + bar_width, PROGRESS_Y1 - 2), fill=255
             )
 
-        bitmap = image.convert("1", dither=Image.Dither.NONE)
-        return bitmap.tobytes()
+        return self._to_bitmap(image)

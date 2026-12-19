@@ -1,4 +1,5 @@
 import unittest
+from datetime import datetime
 
 from nowplaying_bridge.protocol import FRAME_BITMAP_SIZE, MediaState
 from nowplaying_bridge.renderer import BitmapRenderer
@@ -107,9 +108,70 @@ class TestBitmapRenderer(unittest.TestCase):
     def test_newlines_are_flattened(self):
         renderer_a = BitmapRenderer()
         renderer_b = BitmapRenderer()
-        a = renderer_a.render(MediaState(title="Line1\nLine2", artist="Art"), now=1.0)
-        b = renderer_b.render(MediaState(title="Line1 Line2", artist="Art"), now=1.0)
+        a = renderer_a.render(
+            MediaState(status="PLAY", title="Line1\nLine2", artist="Art"), now=1.0
+        )
+        b = renderer_b.render(
+            MediaState(status="PLAY", title="Line1 Line2", artist="Art"), now=1.0
+        )
         self.assertEqual(a, b)
+
+    def test_stop_status_renders_idle_clock_without_scrolling(self):
+        renderer = BitmapRenderer()
+        state = MediaState(
+            status="STOP",
+            title="A very long title that would otherwise scroll across the OLED",
+            artist="imase",
+            progress_pct=25,
+            volume_pct=42,
+        )
+        frame = renderer.render(
+            state, now=10.0, wall_time=datetime(2026, 12, 19, 14, 5)
+        )
+        self.assertEqual(len(frame), FRAME_BITMAP_SIZE)
+        self.assertTrue(any(frame))
+        self.assertFalse(renderer.is_scrolling)
+
+    def test_idle_clock_replaces_track_metadata(self):
+        wall_time = datetime(2026, 12, 19, 14, 5)
+        playback = dict(
+            title="Same Title",
+            artist="Same Artist",
+            progress_pct=50,
+            volume_pct=42,
+        )
+        stop_frame = BitmapRenderer().render(
+            MediaState(status="STOP", **playback), now=10.0, wall_time=wall_time
+        )
+        play_frame = BitmapRenderer().render(
+            MediaState(status="PLAY", **playback), now=10.0, wall_time=wall_time
+        )
+        self.assertNotEqual(stop_frame, play_frame)
+
+    def test_idle_clock_updates_each_minute(self):
+        renderer = BitmapRenderer()
+        state = MediaState(status="STOP", volume_pct=42)
+        first = renderer.render(
+            state, now=0.0, wall_time=datetime(2026, 12, 19, 14, 5)
+        )
+        second = renderer.render(
+            state, now=60.0, wall_time=datetime(2026, 12, 19, 14, 6)
+        )
+        self.assertNotEqual(first, second)
+
+    def test_idle_clock_pixel_shift_cycles_zero_to_two(self):
+        self.assertEqual(
+            BitmapRenderer._clock_shift(datetime(2026, 12, 19, 14, 0)), 0
+        )
+        self.assertEqual(
+            BitmapRenderer._clock_shift(datetime(2026, 12, 19, 14, 1)), 1
+        )
+        self.assertEqual(
+            BitmapRenderer._clock_shift(datetime(2026, 12, 19, 14, 2)), 2
+        )
+        self.assertEqual(
+            BitmapRenderer._clock_shift(datetime(2026, 12, 19, 14, 3)), 0
+        )
 
 
 if __name__ == "__main__":
