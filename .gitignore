@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+
+# PlatformIO / Arduino
+.pio/
+.vscode/.browse.c_cpp.db*
+
+# OS
+.DS_Store
+Thumbs.db

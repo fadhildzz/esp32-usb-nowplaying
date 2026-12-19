@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nowplaying-bridge"
+version = "2.0.0"
+description = "Cross-platform USB Serial Now Playing & Media Controller bridge for ESP32 OLED"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+dependencies = [
+    "pyserial>=3.5",
+    "pystray>=0.19.5",
+    "Pillow>=10.0.0",
+]
+
+[project.optional-dependencies]
+windows = [
+    "winrt-Windows.Media.Control>=2.0.0",
+    "winrt-Windows.Foundation>=2.0.0",
+    "pycaw>=20240210",
+    "comtypes>=1.4.0",
+]
+
+[project.scripts]
+nowplaying-bridge = "nowplaying_bridge.main:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["nowplaying_bridge*"]

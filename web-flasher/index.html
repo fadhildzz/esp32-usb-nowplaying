@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ESP32 USB Now Playing — Web Flasher</title>
+  <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 24px;
+    }
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 16px;
+      padding: 32px;
+      max-width: 520px;
+      width: 100%;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
+    }
+    h1 { margin-top: 0; font-size: 1.5rem; }
+    p { color: #94a3b8; line-height: 1.6; }
+    .btn-wrap { margin: 24px 0; }
+    code { background: #0f172a; padding: 2px 6px; border-radius: 4px; color: #38bdf8; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>ESP32 USB Now Playing</h1>
+    <p>Flash the latest v2.0.0 firmware directly to your ESP32-WROOM-32 / 32U over USB—no Arduino IDE required. Full Unicode Japanese/Korean/Chinese titles are rendered on the PC into a 128x64 1-bit OLED bitmap at 460800 baud. Use Chrome, Edge, or Brave.</p>
+    <div class="btn-wrap">
+      <esp-web-install-button manifest="./manifest.json"></esp-web-install-button>
+    </div>
+    <p><small>Default OLED I2C pins: <code>SDA=32</code>, <code>SCK=33</code> (0x3C, 400 kHz). Buttons: <code>25</code> (Prev), <code>26</code> (Play/Pause), <code>27</code> (Next). Optional pot: <code>GPIO 34</code>.</small></p>
+  </div>
+</body>
+</html>

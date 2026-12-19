@@ -1,0 +1,13 @@
+[Unit]
+Description=ESP32 USB Now Playing & Media Controller Bridge
+After=graphical-session.target pipewire.service
+
+[Service]
+Type=simple
+# Update this path to match your local virtualenv
+ExecStart=%h/projects/esp32-usb-nowplaying/bridge/.venv/bin/nowplaying-bridge --headless
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target
