@@ -22,6 +22,9 @@ class MediaState:
     artist: str = "-"
     progress_pct: int = 0
     volume_pct: int = -1
+    position_sec: float = 0.0
+    duration_sec: float = 0.0
+    lyric_line: str = ""
 
 
 def normalize_status(status: str) -> str:
@@ -49,6 +52,8 @@ def parse_device_command(raw_line: str) -> Optional[Tuple[str, Optional[int]]]:
         return ("next", None)
     if line == "CMD:PREV":
         return ("prev", None)
+    if line == "CMD:MODE":
+        return ("toggle_lyrics", None)
     if line.startswith("CMD:VOL:"):
         try:
             val = int(line.split(":", 2)[2])

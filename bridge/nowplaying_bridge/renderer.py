@@ -14,8 +14,10 @@ TITLE_SIZE = 13
 ARTIST_SIZE = 10
 STATUS_SIZE = 10
 CLOCK_SIZE = 26
+LYRIC_SIZE = 12
 
 STATUS_BASELINE = 11
+STATUS_LINE_Y = 15
 TITLE_BASELINE = 32
 ARTIST_BASELINE = 46
 CLOCK_BASELINE = 40
@@ -23,6 +25,15 @@ DATE_BASELINE = 57
 
 PROGRESS_Y0 = 53
 PROGRESS_Y1 = 60
+
+LYRIC_AREA_TOP = 17
+LYRIC_AREA_HEIGHT = 44
+LYRIC_MARGIN_X = 2
+LYRIC_MAX_WIDTH = SCREEN_WIDTH - 2 * LYRIC_MARGIN_X
+LYRIC_MAX_LINES = 3
+LYRIC_LINE_GAP = 2
+LYRIC_PROGRESS_Y0 = 62
+LYRIC_PROGRESS_Y1 = 63
 
 SCROLL_SPEED_PX_PER_SEC = 24.0
 SCROLL_GAP_PX = 24.0
@@ -117,8 +128,11 @@ class _FontChain:
         self._glyph_font_cache[ch] = chosen
         return chosen
 
+    def char_width(self, ch: str) -> float:
+        return self.font_for_char(ch).getlength(ch)
+
     def text_width(self, text: str) -> float:
-        return sum(self.font_for_char(ch).getlength(ch) for ch in text)
+        return sum(self.char_width(ch) for ch in text)
 
     def draw_text(
         self,
@@ -157,6 +171,7 @@ class BitmapRenderer:
         self._title_font = _FontChain(TITLE_SIZE, paths)
         self._artist_font = _FontChain(ARTIST_SIZE, paths)
         self._clock_font = _FontChain(CLOCK_SIZE, paths)
+        self._lyric_font = _FontChain(LYRIC_SIZE, paths)
         self._title: Optional[str] = None
         self._last_time: Optional[float] = None
         self._scroll_offset = 0.0
@@ -191,6 +206,122 @@ class BitmapRenderer:
             DATE_BASELINE + shift,
             date_text,
         )
+
+    @staticmethod
+    def _ellipsize(font: _FontChain, text: str, max_width: float) -> str:
+        ellipsis = "..."
+        if font.text_width(text + ellipsis) <= max_width:
+            return text + ellipsis
+        chars = list(text)
+        while chars:
+            candidate = "".join(chars).rstrip()
+            if font.text_width(candidate + ellipsis) <= max_width:
+                return candidate + ellipsis
+            chars.pop()
+        return ellipsis if font.text_width(ellipsis) <= max_width else ""
+
+    def _wrap_lyric_lines(
+        self,
+        text: str,
+        max_lines: int = LYRIC_MAX_LINES,
+        max_width: float = LYRIC_MAX_WIDTH,
+    ) -> List[str]:
+        remaining = _clean_text(text, "")
+        if not remaining:
+            return []
+        lines: List[str] = []
+        while remaining and len(lines) < max_lines:
+            if self._lyric_font.text_width(remaining) <= max_width:
+                lines.append(remaining)
+                remaining = ""
+                break
+            width = 0.0
+            cut = 0
+            last_space = -1
+            for index, ch in enumerate(remaining):
+                ch_width = self._lyric_font.char_width(ch)
+                if cut > 0 and width + ch_width > max_width:
+                    break
+                width += ch_width
+                cut = index + 1
+                if ch.isspace():
+                    last_space = index
+            if cut <= 0:
+                cut = 1
+            if last_space > 0:
+                lines.append(remaining[:last_space].rstrip())
+                remaining = remaining[last_space + 1 :].lstrip()
+            else:
+                lines.append(remaining[:cut].rstrip())
+                remaining = remaining[cut:].lstrip()
+        if remaining and lines:
+            lines[-1] = self._ellipsize(self._lyric_font, lines[-1], max_width)
+        return lines
+
+    def _lyric_line_bounds(
+        self, draw: ImageDraw.ImageDraw, text: str
+    ) -> Tuple[int, int]:
+        top = None
+        bottom = None
+        cursor = 0.0
+        for ch in text:
+            font = self._lyric_font.font_for_char(ch)
+            bbox = draw.textbbox((round(cursor), 0), ch, font=font, anchor="ls")
+            cursor += font.getlength(ch)
+            if bbox[2] <= bbox[0] or bbox[3] <= bbox[1]:
+                continue
+            if top is None or bottom is None:
+                top, bottom = bbox[1], bbox[3]
+            else:
+                top = min(top, bbox[1])
+                bottom = max(bottom, bbox[3])
+        if top is None or bottom is None:
+            return (-LYRIC_SIZE, 0)
+        return (top, bottom)
+
+    def _layout_lyric_lines(
+        self, draw: ImageDraw.ImageDraw, lines: List[str]
+    ) -> List[int]:
+        if not lines:
+            return []
+        bounds = [self._lyric_line_bounds(draw, line) for line in lines]
+        heights = [max(1, bottom - top) for top, bottom in bounds]
+        gap = LYRIC_LINE_GAP
+        while gap > 0 and sum(heights) + gap * (len(lines) - 1) > LYRIC_AREA_HEIGHT:
+            gap -= 1
+        baselines: List[int] = []
+        cursor_top = 0
+        for (top, _bottom), height in zip(bounds, heights):
+            baselines.append(cursor_top - top)
+            cursor_top += height + gap
+        block_height = cursor_top - gap
+        offset = (LYRIC_AREA_HEIGHT - block_height) / 2.0
+        return [int(round(offset + baseline)) for baseline in baselines]
+
+    @staticmethod
+    def _draw_lyric_progress_bar(
+        draw: ImageDraw.ImageDraw, progress_pct: int
+    ) -> None:
+        pct = max(0, min(100, int(progress_pct)))
+        fill_width = int(SCREEN_WIDTH * pct / 100)
+        if fill_width > 0:
+            draw.rectangle(
+                (0, LYRIC_PROGRESS_Y0, fill_width - 1, LYRIC_PROGRESS_Y1),
+                fill=255,
+            )
+
+    @staticmethod
+    def _draw_progress_bar(
+        draw: ImageDraw.ImageDraw,
+        progress_pct: int,
+        y0: int = PROGRESS_Y0,
+        y1: int = PROGRESS_Y1,
+    ) -> None:
+        pct = max(0, min(100, int(progress_pct)))
+        draw.rectangle((0, y0, SCREEN_WIDTH - 1, y1), outline=255)
+        bar_width = round(124 * pct / 100)
+        if bar_width > 0:
+            draw.rectangle((2, y0 + 2, 1 + bar_width, y1 - 2), fill=255)
 
     @staticmethod
     def _to_bitmap(image) -> bytes:
@@ -234,7 +365,7 @@ class BitmapRenderer:
             self._status_font.draw_text(
                 draw, SCREEN_WIDTH - round(vol_width), STATUS_BASELINE, vol_text
             )
-        draw.line((0, 14, SCREEN_WIDTH - 1, 14), fill=255)
+        draw.line((0, STATUS_LINE_Y, SCREEN_WIDTH - 1, STATUS_LINE_Y), fill=255)
 
         # Idle mode: digital clock instead of track metadata.
         if status == "STOP":
@@ -242,6 +373,27 @@ class BitmapRenderer:
             self._scroll_offset = 0.0
             self._is_scrolling = False
             self._draw_idle_clock(draw, wall_time)
+            return self._to_bitmap(image)
+
+        # Synced lyrics view (PLAY/PAUSE only), rendered in an isolated
+        # 128x44 sub-canvas at y=17..60 so it can never spill into the top
+        # bar (y<=15) or bottom progress line (y=62..63).
+        lyric_text = _clean_text(state.lyric_line, "")
+        if lyric_text:
+            self._title = None
+            self._scroll_offset = 0.0
+            self._is_scrolling = False
+
+            lines = self._wrap_lyric_lines(lyric_text)
+            lyric_image = Image.new("1", (SCREEN_WIDTH, LYRIC_AREA_HEIGHT), 0)
+            lyric_draw = ImageDraw.Draw(lyric_image)
+            baselines = self._layout_lyric_lines(lyric_draw, lines)
+            for line, baseline in zip(lines, baselines):
+                self._lyric_font.draw_text(
+                    lyric_draw, LYRIC_MARGIN_X, baseline, line
+                )
+            image.paste(lyric_image, (0, LYRIC_AREA_TOP))
+            self._draw_lyric_progress_bar(draw, state.progress_pct)
             return self._to_bitmap(image)
 
         title_width = self._title_font.text_width(title)
@@ -283,12 +435,6 @@ class BitmapRenderer:
         self._artist_font.draw_text(draw, 0, ARTIST_BASELINE, artist)
 
         # Progress bar
-        pct = max(0, min(100, int(state.progress_pct)))
-        draw.rectangle((0, PROGRESS_Y0, SCREEN_WIDTH - 1, PROGRESS_Y1), outline=255)
-        bar_width = round(124 * pct / 100)
-        if bar_width > 0:
-            draw.rectangle(
-                (2, PROGRESS_Y0 + 2, 1 + bar_width, PROGRESS_Y1 - 2), fill=255
-            )
+        self._draw_progress_bar(draw, state.progress_pct)
 
         return self._to_bitmap(image)

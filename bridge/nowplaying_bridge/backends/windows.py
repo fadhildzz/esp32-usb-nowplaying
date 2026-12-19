@@ -144,6 +144,8 @@ class WindowsMediaBackend(MediaBackend):
             artist=cached.artist,
             progress_pct=cached.progress_pct,
             volume_pct=volume,
+            position_sec=cached.position_sec,
+            duration_sec=cached.duration_sec,
         )
 
     def get_state(self) -> MediaState:
@@ -189,8 +191,12 @@ class WindowsMediaBackend(MediaBackend):
             if not title:
                 title = "Untitled"
 
-            duration = timeline.end_time.total_seconds() if timeline else 0.0
-            position = timeline.position.total_seconds() if timeline else 0.0
+            duration = (
+                max(0.0, timeline.end_time.total_seconds()) if timeline else 0.0
+            )
+            position = (
+                max(0.0, timeline.position.total_seconds()) if timeline else 0.0
+            )
             progress = (
                 max(0, min(100, int((position / duration) * 100)))
                 if duration > 0
@@ -202,6 +208,8 @@ class WindowsMediaBackend(MediaBackend):
                 artist=artist,
                 progress_pct=progress,
                 volume_pct=volume,
+                position_sec=position,
+                duration_sec=duration,
             )
             if not transitional:
                 self._last_valid_state = MediaState(
@@ -210,6 +218,8 @@ class WindowsMediaBackend(MediaBackend):
                     artist=artist,
                     progress_pct=progress,
                     volume_pct=-1,
+                    position_sec=position,
+                    duration_sec=duration,
                 )
                 self._last_valid_at = now
             return state

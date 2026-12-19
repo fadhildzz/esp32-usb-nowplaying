@@ -9,6 +9,7 @@ class LinuxMediaBackend(MediaBackend):
 
     def get_state(self) -> MediaState:
         status, title, artist, pct, vol = "STOP", "No media playing", "-", 0, -1
+        position_sec, duration_sec = 0.0, 0.0
 
         try:
             out = subprocess.check_output(
@@ -33,10 +34,12 @@ class LinuxMediaBackend(MediaBackend):
                     status = "STOP"
                 title = parts[1].strip() or "Untitled"
                 artist = parts[2].strip() or "-"
-                pos = int(parts[3]) if parts[3].isdigit() else 0
-                length = int(parts[4]) if parts[4].isdigit() else 0
-                if length > 0:
-                    pct = max(0, min(100, int((pos / length) * 100)))
+                pos_us = int(parts[3]) if parts[3].isdigit() else 0
+                length_us = int(parts[4]) if parts[4].isdigit() else 0
+                position_sec = max(0.0, pos_us / 1_000_000.0)
+                duration_sec = max(0.0, length_us / 1_000_000.0)
+                if length_us > 0:
+                    pct = max(0, min(100, int((pos_us / length_us) * 100)))
         except Exception:
             pass
 
@@ -59,6 +62,8 @@ class LinuxMediaBackend(MediaBackend):
             artist=artist,
             progress_pct=pct,
             volume_pct=vol,
+            position_sec=position_sec,
+            duration_sec=duration_sec,
         )
 
     def play_pause(self) -> None:

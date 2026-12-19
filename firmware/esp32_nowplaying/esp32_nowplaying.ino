@@ -16,6 +16,7 @@
 #define BTN_PREV 25
 #define BTN_PLAY 26
 #define BTN_NEXT 27
+#define BTN_MODE 14
 
 // Set to true if a 10K potentiometer is wired to GPIO 34 (3V3 / GPIO34 / GND)
 #define USE_VOLUME_POT true
@@ -23,10 +24,10 @@
 
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
 
-const int btnPins[3] = {BTN_PREV, BTN_PLAY, BTN_NEXT};
-const char* btnCmds[3] = {"CMD:PREV", "CMD:PLAYPAUSE", "CMD:NEXT"};
-bool lastBtnState[3] = {HIGH, HIGH, HIGH};
-unsigned long lastDebounce[3] = {0, 0, 0};
+const int btnPins[4] = {BTN_PREV, BTN_PLAY, BTN_NEXT, BTN_MODE};
+const char* btnCmds[4] = {"CMD:PREV", "CMD:PLAYPAUSE", "CMD:NEXT", "CMD:MODE"};
+bool lastBtnState[4] = {HIGH, HIGH, HIGH, HIGH};
+unsigned long lastDebounce[4] = {0, 0, 0, 0};
 
 enum RxState {
   RX_IDLE,
@@ -162,7 +163,7 @@ void setup() {
   Wire.begin(32, 33);
   Wire.setClock(400000);
 
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 4; i++) {
     pinMode(btnPins[i], INPUT_PULLUP);
   }
 
@@ -188,7 +189,7 @@ void loop() {
   checkFrameTimeout(now);
 
   // 2. Debounced physical buttons
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 4; i++) {
     bool reading = digitalRead(btnPins[i]);
     if (reading == LOW && lastBtnState[i] == HIGH && (now - lastDebounce[i] > 200)) {
       Serial.println(btnCmds[i]);

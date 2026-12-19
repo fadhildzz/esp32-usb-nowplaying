@@ -33,6 +33,14 @@ def run_tray(worker: SerialBridgeWorker) -> None:
     def on_reconnect(_icon, _item):
         worker.force_reconnect()
 
+    def on_toggle_lyrics(_icon, _item):
+        worker.toggle_lyrics()
+
+    def on_lyrics_changed(_enabled):
+        icon.update_menu()
+
+    worker.on_lyrics_change = on_lyrics_changed
+
     def on_quit(_icon, _item):
         worker.stop()
         icon.stop()
@@ -44,6 +52,11 @@ def run_tray(worker: SerialBridgeWorker) -> None:
             enabled=False,
         ),
         pystray.Menu.SEPARATOR,
+        pystray.MenuItem(
+            "Show Synced Lyrics",
+            on_toggle_lyrics,
+            checked=lambda _item: worker.lyrics_enabled,
+        ),
         pystray.MenuItem("Reconnect ESP32", on_reconnect),
         pystray.MenuItem("Quit", on_quit),
     )

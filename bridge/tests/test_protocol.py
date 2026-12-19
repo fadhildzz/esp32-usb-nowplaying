@@ -56,6 +56,9 @@ class TestProtocol(unittest.TestCase):
         self.assertEqual(state.artist, "-")
         self.assertEqual(state.progress_pct, 0)
         self.assertEqual(state.volume_pct, -1)
+        self.assertEqual(state.position_sec, 0.0)
+        self.assertEqual(state.duration_sec, 0.0)
+        self.assertEqual(state.lyric_line, "")
 
     def test_normalize_status(self):
         self.assertEqual(normalize_status("PLAY"), "PLAY")
@@ -67,6 +70,8 @@ class TestProtocol(unittest.TestCase):
         self.assertEqual(parse_device_command("CMD:PLAYPAUSE\n"), ("play_pause", None))
         self.assertEqual(parse_device_command("CMD:NEXT"), ("next", None))
         self.assertEqual(parse_device_command("CMD:PREV"), ("prev", None))
+        self.assertEqual(parse_device_command("CMD:MODE"), ("toggle_lyrics", None))
+        self.assertEqual(parse_device_command("CMD:MODE\r\n"), ("toggle_lyrics", None))
         self.assertEqual(parse_device_command("CMD:VOL:75"), ("volume", 75))
         self.assertEqual(parse_device_command("CMD:VOL:150"), ("volume", 100))
         self.assertEqual(parse_device_command("CMD:VOL:-10"), ("volume", 0))

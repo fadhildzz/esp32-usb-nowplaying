@@ -5,6 +5,7 @@ from nowplaying_bridge.serial_worker import (
     DEFAULT_BAUD,
     IDLE_DIM_SECONDS,
     IdleDimTracker,
+    PositionInterpolator,
     SerialBridgeWorker,
 )
 
@@ -85,6 +86,94 @@ class TestSerialWorkerHelpers(unittest.TestCase):
 
         self.assertTrue(any("CMD:NEXT" in line for line in logs.output))
         self.assertEqual(worker.backend.calls, [("next", None)])
+
+    def test_dispatch_mode_toggles_lyrics_and_forces_render(self):
+        worker = SerialBridgeWorker.__new__(SerialBridgeWorker)
+        worker.backend = _DummyBackend()
+        events = []
+        worker.on_lyrics_change = events.append
+
+        worker._dispatch_command("CMD:MODE")
+        self.assertFalse(worker.lyrics_enabled)
+        self.assertTrue(worker._force_render_event.is_set())
+        self.assertEqual(events, [False])
+
+        worker._dispatch_command("CMD:MODE")
+        self.assertTrue(worker.lyrics_enabled)
+        self.assertEqual(events, [False, True])
+
+
+class TestPositionInterpolator(unittest.TestCase):
+    def test_play_interpolates_between_polls(self):
+        interpolator = PositionInterpolator()
+        state = MediaState(
+            status="PLAY",
+            title="Song",
+            artist="Art",
+            position_sec=10.0,
+            duration_sec=100.0,
+        )
+        first = interpolator.update(state, 100.0)
+        self.assertAlmostEqual(first.position_sec, 10.0)
+        later = interpolator.update(state, 100.5)
+        self.assertAlmostEqual(later.position_sec, 10.5)
+
+    def test_pause_does_not_advance_position(self):
+        interpolator = PositionInterpolator()
+        paused = MediaState(
+            status="PAUSE",
+            title="Song",
+            artist="Art",
+            position_sec=20.0,
+            duration_sec=100.0,
+        )
+        interpolator.update(paused, 10.0)
+        later = interpolator.update(paused, 12.0)
+        self.assertAlmostEqual(later.position_sec, 20.0)
+
+    def test_track_change_resets_position(self):
+        interpolator = PositionInterpolator()
+        song_a = MediaState(
+            status="PLAY",
+            title="A",
+            artist="X",
+            position_sec=10.0,
+            duration_sec=100.0,
+        )
+        song_b = MediaState(
+            status="PLAY",
+            title="B",
+            artist="Y",
+            position_sec=0.0,
+            duration_sec=200.0,
+        )
+        interpolator.update(song_a, 0.0)
+        interpolator.update(song_a, 5.0)
+        changed = interpolator.update(song_b, 5.0)
+        self.assertAlmostEqual(changed.position_sec, 0.0)
+
+    def test_os_seek_resets_interpolated_position(self):
+        interpolator = PositionInterpolator()
+        state = MediaState(
+            status="PLAY",
+            title="Song",
+            artist="Art",
+            position_sec=10.0,
+            duration_sec=300.0,
+        )
+        interpolator.update(state, 0.0)
+        interpolator.update(state, 1.0)
+        seeked = MediaState(
+            status="PLAY",
+            title="Song",
+            artist="Art",
+            position_sec=100.0,
+            duration_sec=300.0,
+        )
+        updated = interpolator.update(seeked, 1.1)
+        self.assertAlmostEqual(updated.position_sec, 100.0)
+        later = interpolator.update(seeked, 2.1)
+        self.assertAlmostEqual(later.position_sec, 101.0)
 
 
 if __name__ == "__main__":

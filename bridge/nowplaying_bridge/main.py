@@ -18,6 +18,11 @@ def main() -> None:
         help=f"Baud rate (default: {DEFAULT_BAUD})",
     )
     parser.add_argument("--interval", type=float, default=0.4, help="Poll interval in seconds")
+    parser.add_argument(
+        "--no-lyrics",
+        action="store_true",
+        help="Disable LRCLIB synced lyrics (Title/Artist layout only)",
+    )
     parser.add_argument("--headless", action="store_true", help="Run in CLI mode without System Tray")
     args = parser.parse_args()
 
@@ -27,6 +32,7 @@ def main() -> None:
         port=args.port,
         baud=args.baud,
         poll_interval=args.interval,
+        lyrics_enabled=not args.no_lyrics,
     )
 
     if args.headless:
